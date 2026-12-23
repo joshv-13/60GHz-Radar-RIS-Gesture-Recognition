@@ -1,6 +1,6 @@
-# Extending the Coverage of a 60 GHz FMCW Radar Using a Fixed-State RIS for Gesture Recognition
+# Reflectarray-Assisted Radar Gesture Sensing for Touchless Access: Principles, Design, and Demonstration
 
-This repository contains tutorial-style code for the signal-processing and gesture-classification pipeline used in the paper **“Extending the Coverage of a 60 GHz FMCW Radar Using a Fixed-State RIS for Gesture Recognition.”**
+This repository contains tutorial-style code for the signal-processing and gesture-classification pipeline used in the paper **“Reflectarray-Assisted Radar Gesture Sensing for Touchless Access: Principles, Design, and Demonstration.”**
 
 The work investigates whether a compact reconfigurable intelligent surface (RIS), positioned approximately 2 cm from a 60 GHz FMCW radar, can redirect the sensing path into the rear half-space while preserving the micro-Doppler information required for gesture recognition. The proof-of-concept application is a two-sided touchless smart-door interface in which a single active radar node provides direct sensing on one side of a doorway and RIS-assisted sensing on the other.
 
@@ -402,8 +402,8 @@ If you use this code or build on this work, please cite the associated paper:
 
 ```bibtex
 @article{mansoori_ris_gesture,
-  title   = {Extending the Coverage of a 60 GHz FMCW Radar Using a Fixed-State RIS for Gesture Recognition},
-  author  = {Mansoori, Amirbahador and Visser, Josh and Shaker, George and Mansour, Raafat R.},
+  title   = {Reflectarray-Assisted Radar Gesture Sensing for Touchless Access: Principles, Design, and Demonstration},
+  author  = {Mansoori, Amirbahador and Visser, Joshua and Mansour, Raafat R. and Shaker, George},
   note    = {Manuscript},
 }
 ```
@@ -415,9 +415,9 @@ Update the BibTeX entry with the final venue, year, volume, pages, and DOI once 
 ## Authors
 
 - Amirbahador Mansoori
-- Josh Visser
-- George Shaker
+- Joshua Visser
 - Raafat R. Mansour
+- George Shaker
 
 Department of Electrical and Computer Engineering  
 University of Waterloo  
