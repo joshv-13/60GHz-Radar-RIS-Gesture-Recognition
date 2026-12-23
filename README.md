@@ -130,7 +130,7 @@ The range bin with the largest motion variance is selected. The selected bin and
 
 This provides a range gate of up to nine bins (about 18 cm) centered on the strongest motion-dependent range location.
 
-The search is restricted to an apparent-range interval set by `RANGE_MIN_M` and `RANGE_MAX_M`. Apparent range is half the radar-RIS-hand-RIS-radar path. For the trials supplied here the motion is strongest near 1.2 m to 1.35 m, so the notebook searches 1.0 m to 1.6 m. An interval that misses the hand pins the gate to the edge of the interval and degrades the features, so set it from the geometry of your own recordings.
+The search is restricted to an apparent-range interval set by `RANGE_MIN_M` and `RANGE_MAX_M`. Apparent range is half the radar-RIS-hand-RIS-radar path. The notebook searches 1.4 m to 2.0 m for the case-study instances, where the hand is near 1.5 m. An interval that misses the hand pins the gate to the edge of the interval and degrades the features, so set it from the geometry of your own recordings.
 
 ### 3. Doppler processing
 
@@ -140,7 +140,7 @@ Within the range gate, the chirp-wise mean is removed, a Hann window is applied 
 
 ## Gesture Features
 
-Each trial is represented using four physically interpretable features.
+Each instance is represented using four physically interpretable features.
 
 ### Peak Motion Power
 
@@ -189,7 +189,7 @@ distance = Euclidean
 voting = inverse-distance weighted
 ```
 
-Features are standardized before classification, with the scaling fitted on the training portion of each cross-validation fold. Evaluation is leave-one-file-out.
+Features are standardized before classification, with the scaling fitted on the training portion of each cross-validation fold. The main evaluation is leave-one-instance-out.
 
 The purpose of the classifier is intentionally modest: the paper does not attempt to optimize gesture-recognition performance using a deep neural network. Instead, the low-dimensional classifier tests whether the RIS-assisted measurements preserve physically meaningful and separable gesture information.
 
@@ -197,51 +197,45 @@ The purpose of the classifier is intentionally modest: the paper does not attemp
 
 ## Dataset Organization
 
-The tutorial notebook supports a **folder-per-gesture, file-per-trial** structure.
-
-For example:
+The dataset is arranged as **one folder per gesture, one `.npy` file per instance**.
 
 ```text
 GestureDataset/
-└── P01_Rear/
-    ├── HorizontalSwipe/
-    │   ├── P01_Rear_HorizontalSwipe_Trial01.npy
-    │   ├── P01_Rear_HorizontalSwipe_Trial02.npy
-    │   └── ...
-    ├── Pull/
-    ├── Push/
-    ├── Still/
-    └── Wave/
+├── CaseStudy/              the instances reported in the paper
+│   ├── Still/              33 instances
+│   ├── Wave/               34 instances
+│   ├── Swipe/              67 instances
+│   └── instances.csv       frame interval of each instance within its recording
+└── Archive/
+    └── P01_Rear/           earlier separately recorded trials (not used by the notebook)
 ```
 
-Each `.npy` file is treated as one complete radar trial.
+### Case-study instances (`CaseStudy`)
 
-### Classes in the supplied dataset
+These are the 134 instances behind the three-class results in the paper. They were cut from three continuous recordings, one per activity, after discarding the first 5 s of each:
 
-The supplied dataset is a teaching collection of 100 trials from one participant: 20 each of `HorizontalSwipe`, `Pull`, `Push`, `Still`, and `Wave`. Each file holds 65 frames (about 5 s) with shape `[65, 3, 64, 184]`.
+- **Still** and **Wave**: consecutive 5 s instances of 65 frames.
+- **Swipe** (vertical swipes): one instance per swipe, cut at the midpoints between detected swipe events, so the length varies from 13 to 63 frames.
 
-By default the notebook runs a three-class exercise:
+The files hold 16-bit ADC counts with the mid-scale value removed. The loader divides them by the ADC full scale (4095).
 
-```python
-CLASS_LABEL_MAP = {
-    "Still": "Still",
-    "Wave": "Wave",
-    "HorizontalSwipe": "Swipe",
-}
-```
+The hand is near 1.5 m, and the notebook searches for the range gate from 1.4 m to 2.0 m.
 
-Setting `INCLUDE_PUSH_PULL = True` adds `Push` and `Pull` as two further classes.
+### Archived trials (`Archive/P01_Rear`)
 
-### Relation to the results in the paper
+This folder holds 100 earlier trials of about 5 s each (20 each of still, wave, horizontal swipe, push, and pull) from a different session, with the hand closer to the module. The notebook does not use them. They remain available for exploration; a gate search interval of about 1.0 m to 1.6 m suits them.
 
-The three-class results reported in the paper were obtained from longer continuous recordings (still, wave, and horizontal and vertical swipes) that were cut into 162 instances. Those recordings are not part of this repository, so the notebook does **not** reproduce the paper's confusion matrix.
+### Results to expect
 
-With the supplied trials and the default settings, the notebook gives approximately:
+Leave-one-instance-out cross-validation on the 134 case-study instances gives an accuracy of **96.3%** and reproduces the confusion matrix in the paper:
 
-| Exercise | Leave-one-file-out accuracy |
-|---|---:|
-| Still / Wave / Swipe (60 trials) | 75% |
-| Still / Wave / Swipe / Push / Pull (100 trials) | 58% |
+| Actual | Still | Wave | Swipe |
+|---|---:|---:|---:|
+| Still | 33 | 0 | 0 |
+| Wave | 0 | 32 | 2 |
+| Swipe | 1 | 2 | 64 |
+
+The instances of each class come from one continuous recording, so every held-out instance has neighbours from the same recording in the training set. The figure should therefore not be read as the accuracy in a new session or geometry.
 
 ---
 
@@ -255,7 +249,7 @@ FMCW_Gesture_Classification_Tutorial.ipynb
 
 It demonstrates:
 
-1. loading the raw `.npy` radar trials,
+1. loading the raw `.npy` radar instances,
 2. converting recordings to a consistent `[frame, RX, chirp, sample]` representation,
 3. range processing,
 4. motion-based range selection,
@@ -296,23 +290,19 @@ Jupyter
 
 Place the notebook and dataset in your working directory.
 
-### 2. Configure the dataset location
+### 2. Check the dataset location
 
 The notebook reads the supplied data through a path relative to the repository root:
 
 ```python
-DATA_DIR = Path("GestureDataset") / "P01_Rear"
+DATA_DIR = Path("GestureDataset") / "CaseStudy"
 ```
 
-Start Jupyter from the repository root, or change `DATA_DIR` to point to another participant directory.
+Start Jupyter from the repository root, or change this path.
 
-### 3. Choose the classes
+### 3. Classes
 
-The default is the three-class exercise (`Still`, `Wave`, and `HorizontalSwipe` mapped to `Swipe`). To add `Push` and `Pull`, set:
-
-```python
-INCLUDE_PUSH_PULL = True
-```
+The exercise uses `Still`, `Wave`, and `Swipe`.
 
 ### 4. Run the notebook
 
@@ -346,7 +336,7 @@ For the reported radar configuration, the final three dimensions are expected to
 [..., 3, 64, 184]
 ```
 
-The number of frames depends on the duration of each recorded trial.
+The number of frames depends on the duration of each instance. Files may hold floating-point samples or integer ADC counts.
 
 If your collection script stores the dimensions in a different order, the notebook attempts to identify and transpose common layouts automatically.
 
@@ -356,7 +346,7 @@ If your collection script stores the dimensions in a different order, the notebo
 
 To process another dataset:
 
-1. arrange it as one folder per gesture with one `.npy` file per trial,
+1. arrange it as one folder per gesture with one `.npy` file per instance,
 2. update `GESTURE_DIRS` and `CLASS_LABEL_MAP`,
 3. set the FMCW timing and frequency parameters to match the radar configuration, and
 4. set `RANGE_MIN_M` and `RANGE_MAX_M` from the recording geometry.
