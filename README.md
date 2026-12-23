@@ -66,7 +66,7 @@ The tutorial code uses the FMCW acquisition parameters reported in the paper.
 | Frame rate | 12.94 Hz |
 | Chirp repetition time | 591.1 µs |
 | Chirp acquisition time | 92.0 µs |
-| Doppler FFT length | 64 |
+| Doppler FFT length | 128 (64 chirps, zero-padded) |
 | Range resolution | ≈ 2.73 cm |
 | Maximum sampled range | ≈ 2.51 m |
 | Maximum unambiguous radial velocity | ≈ 2.09 m/s |
@@ -94,7 +94,7 @@ Range FFT
 Variance-based active range-bin selection
         │
         ▼
-Selected range bin ± 2 neighboring bins
+Selected range bin ± 4 neighboring bins
         │
         ▼
 Doppler FFT across chirps
@@ -126,13 +126,15 @@ Instead, each candidate range bin is assigned a motion score based on the varian
 S_motion(k) = Var{|X(k)|}
 ```
 
-The range bin with the largest motion variance is selected. The selected bin and the two adjacent bins on either side are retained for Doppler processing.
+The range bin with the largest motion variance is selected. The selected bin and the four adjacent bins on either side are retained for Doppler processing.
 
-This provides a five-bin range gate centered on the strongest motion-dependent range location.
+This provides a range gate of up to nine bins (about 18 cm) centered on the strongest motion-dependent range location.
+
+The search is restricted to an apparent-range interval set by `RANGE_MIN_M` and `RANGE_MAX_M`. Apparent range is half the radar-RIS-hand-RIS-radar path. For the trials supplied here the motion is strongest near 1.2 m to 1.35 m, so the notebook searches 1.0 m to 1.6 m. An interval that misses the hand pins the gate to the edge of the interval and degrades the features, so set it from the geometry of your own recordings.
 
 ### 3. Doppler processing
 
-A 64-point Doppler FFT is performed across the 64 chirps in each frame. The motion features are computed from the nonzero-Doppler response so that static clutter does not dominate the representation.
+Within the range gate, the chirp-wise mean is removed, a Hann window is applied across the 64 chirps of each frame, and a 128-point (zero-padded) Doppler FFT is computed. Power is summed over the gated range bins and averaged over the three receive channels. The motion features are computed from the nonzero-Doppler response so that static clutter does not dominate the representation.
 
 ---
 
@@ -146,17 +148,17 @@ The maximum nonzero-Doppler power observed across the gesture interval, expresse
 
 This captures the overall strength of the measured motion response.
 
-### Action Repetition Frequency
+### Repetition Frequency
 
-The repetition rate estimated from the spacing between peaks in the motion-power time series.
+The dominant frequency of the motion-power time series, taken from a Hann-windowed periodogram between about 0.2 Hz and 2.5 Hz.
 
-This helps identify repeated activities such as waving.
+This helps identify repeated activities such as waving. Because the motion power ignores the sign of the velocity, one back-and-forth cycle can produce two power peaks, so this frequency need not equal the repetition rate of the hand.
 
 ### Periodicity
 
-A measure of how consistently the motion-power time series repeats over time.
+The fraction of the in-band periodogram power that lies in the dominant frequency bin and its two neighbours.
 
-Wave gestures tend to exhibit stronger temporal periodicity than isolated swipe motions or still periods.
+A steadily repeating motion concentrates its power around one frequency and scores high. A short isolated event can also score high, so this feature is read together with the others.
 
 ### Motion Peak Count
 
@@ -169,7 +171,7 @@ The resulting feature vector is
 ```text
 x = [
     peak_motion_power,
-    action_repetition_frequency,
+    repetition_frequency,
     periodicity,
     motion_peak_count
 ]
@@ -179,15 +181,15 @@ x = [
 
 ## Classifier
 
-The paper uses a **K-nearest-neighbor (KNN)** classifier with:
+The notebook uses a **K-nearest-neighbor (KNN)** classifier with:
 
 ```text
 k = 3
 distance = Euclidean
-voting = uniform
+voting = inverse-distance weighted
 ```
 
-Features are standardized before classification.
+Features are standardized before classification, with the scaling fitted on the training portion of each cross-validation fold. Evaluation is leave-one-file-out.
 
 The purpose of the classifier is intentionally modest: the paper does not attempt to optimize gesture-recognition performance using a deep neural network. Instead, the low-dimensional classifier tests whether the RIS-assisted measurements preserve physically meaningful and separable gesture information.
 
@@ -214,32 +216,32 @@ GestureDataset/
 
 Each `.npy` file is treated as one complete radar trial.
 
-### Matching the paper's three-class experiment
+### Classes in the supplied dataset
 
-The paper reports only:
+The supplied dataset is a teaching collection of 100 trials from one participant: 20 each of `HorizontalSwipe`, `Pull`, `Push`, `Still`, and `Wave`. Each file holds 65 frames (about 5 s) with shape `[65, 3, 64, 184]`.
 
-```text
-Still
-Wave
-Swipe
-```
-
-and combines horizontal and vertical swipes into the single `Swipe` class.
-
-If the repository contains additional gesture folders such as `Pull` and `Push`, these can be used for exploratory experiments but should be excluded when reproducing the three-class results reported in the paper.
-
-A paper-compatible class mapping would therefore be conceptually:
+By default the notebook runs a three-class exercise:
 
 ```python
 CLASS_LABEL_MAP = {
-    "HorizontalSwipe": "Swipe",
-    "VerticalSwipe": "Swipe",
     "Still": "Still",
     "Wave": "Wave",
+    "HorizontalSwipe": "Swipe",
 }
 ```
 
-If only horizontal swipes are available in the current dataset, the notebook can still be run, but it does **not** exactly reproduce the 95-sample combined Swipe class reported in the paper.
+Setting `INCLUDE_PUSH_PULL = True` adds `Push` and `Pull` as two further classes.
+
+### Relation to the results in the paper
+
+The three-class results reported in the paper were obtained from longer continuous recordings (still, wave, and horizontal and vertical swipes) that were cut into 162 instances. Those recordings are not part of this repository, so the notebook does **not** reproduce the paper's confusion matrix.
+
+With the supplied trials and the default settings, the notebook gives approximately:
+
+| Exercise | Leave-one-file-out accuracy |
+|---|---:|
+| Still / Wave / Swipe (60 trials) | 75% |
+| Still / Wave / Swipe / Push / Pull (100 trials) | 58% |
 
 ---
 
@@ -248,7 +250,7 @@ If only horizontal swipes are available in the current dataset, the notebook can
 The main tutorial notebook is:
 
 ```text
-FMCW_Gesture_Classification_Tutorial_DatasetStructure.ipynb
+FMCW_Gesture_Classification_Tutorial.ipynb
 ```
 
 It demonstrates:
@@ -296,35 +298,21 @@ Place the notebook and dataset in your working directory.
 
 ### 2. Configure the dataset location
 
-In the notebook, update:
+The notebook reads the supplied data through a path relative to the repository root:
 
 ```python
-DATA_DIR = Path(
-    r"C:\Users\your_username\Documents\RIS\GestureDataset\P01_Rear"
-)
+DATA_DIR = Path("GestureDataset") / "P01_Rear"
 ```
 
-to point to the participant directory on your system.
+Start Jupyter from the repository root, or change `DATA_DIR` to point to another participant directory.
 
-### 3. Configure the gesture folders
+### 3. Choose the classes
 
-For the paper's three-class experiment, use only the relevant classes. For example:
+The default is the three-class exercise (`Still`, `Wave`, and `HorizontalSwipe` mapped to `Swipe`). To add `Push` and `Pull`, set:
 
 ```python
-GESTURE_DIRS = {
-    "HorizontalSwipe": DATA_DIR / "HorizontalSwipe",
-    "Still": DATA_DIR / "Still",
-    "Wave": DATA_DIR / "Wave",
-}
-
-CLASS_LABEL_MAP = {
-    "HorizontalSwipe": "Swipe",
-    "Still": "Still",
-    "Wave": "Wave",
-}
+INCLUDE_PUSH_PULL = True
 ```
-
-If a `VerticalSwipe` folder is available, it should also map to `Swipe`.
 
 ### 4. Run the notebook
 
@@ -337,7 +325,7 @@ jupyter notebook
 and open:
 
 ```text
-FMCW_Gesture_Classification_Tutorial_DatasetStructure.ipynb
+FMCW_Gesture_Classification_Tutorial.ipynb
 ```
 
 Run the cells sequentially.
@@ -364,35 +352,16 @@ If your collection script stores the dimensions in a different order, the notebo
 
 ---
 
-## Reproducing the Paper Versus Extending the Dataset
+## Using Your Own Recordings
 
-This repository can be used in two ways.
+To process another dataset:
 
-### Paper reproduction
+1. arrange it as one folder per gesture with one `.npy` file per trial,
+2. update `GESTURE_DIRS` and `CLASS_LABEL_MAP`,
+3. set the FMCW timing and frequency parameters to match the radar configuration, and
+4. set `RANGE_MIN_M` and `RANGE_MAX_M` from the recording geometry.
 
-Use:
-
-```text
-Still
-Wave
-Swipe
-```
-
-with the acquisition and classifier settings described above.
-
-### Extended gesture experiments
-
-Additional folders such as:
-
-```text
-Pull
-Push
-HorizontalSwipe
-```
-
-may be retained as separate classes to explore a larger gesture vocabulary.
-
-Results from those experiments should be reported separately from the three-class results in the paper.
+If several instances are cut from one continuous recording, hold out whole recordings during evaluation instead of single instances.
 
 ---
 
